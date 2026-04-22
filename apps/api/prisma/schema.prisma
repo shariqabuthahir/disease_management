@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PermissionKey {
+  ADMIN_ALL
+  REPORT_CREATE
+  REPORT_UPDATE
+  REPORT_READ
+  REPORT_APPROVE
+  REPORT_EXPORT
+  HEATMAP_VIEW
+  USERS_MANAGE
+  MASTERDATA_MANAGE
+  SETTINGS_MANAGE
+}
+
+enum ReportSubject {
+  HUMAN
+  ANIMAL
+  BOTH
+}
+
+enum ReportStatus {
+  PENDING_APPROVAL
+  PUBLISHED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roles     UserRole[]
+  auditLogs AuditLog[] @relation("AuditActor")
+  reportsCreated  Report[] @relation("ReportCreatedBy")
+  reportsApproved Report[] @relation("ReportApprovedBy")
+}
+
+model Role {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id        String        @id @default(cuid())
+  key       PermissionKey @unique
+  label     String
+  createdAt DateTime      @default(now())
+
+  roles RolePermission[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Area {
+  id        String   @id @default(cuid())
+  nameEn    String
+  nameJa    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cities City[]
+
+  @@unique([nameEn])
+}
+
+model City {
+  id        String   @id @default(cuid())
+  areaId    String
+  nameEn    String
+  nameJa    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  area      Area      @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  locations Location[]
+
+  @@unique([areaId, nameEn])
+}
+
+model Location {
+  id             String   @id @default(cuid())
+  cityId         String
+  osmPlaceId     String
+  osmDisplayName String
+  lat            Float
+  lng            Float
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  city    City     @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  reports Report[]
+
+  @@unique([cityId, osmPlaceId])
+}
+
+model DiseaseType {
+  id        String   @id @default(cuid())
+  nameEn    String
+  nameJa    String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reports Report[]
+
+  @@unique([nameEn])
+}
+
+model Report {
+  id                 String        @id @default(cuid())
+  diseaseTypeId      String
+  locationId         String
+  occurredAt         DateTime
+  subject            ReportSubject
+  humanAffectedCount Int
+  animalAffectedCount Int
+  remarks            String
+  status             ReportStatus  @default(PENDING_APPROVAL)
+  isApproved         Boolean       @default(false)
+  approvedAt         DateTime?
+  approvedByUserId   String?
+  createdByUserId    String
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  diseaseType DiseaseType @relation(fields: [diseaseTypeId], references: [id], onDelete: Restrict)
+  location    Location    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  createdBy   User        @relation("ReportCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  approvedBy  User?       @relation("ReportApprovedBy", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([occurredAt])
+  @@index([status])
+}
+
+model Setting {
+  key       String   @id
+  valueJson Json
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String?
+  beforeJson  Json?
+  afterJson   Json?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

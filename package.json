@@ -1,0 +1,14 @@
+{
+  "name": "disease-management",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm -ws --if-present run dev",
+    "build": "npm -ws --if-present run build",
+    "lint": "npm -ws --if-present run lint",
+    "typecheck": "npm -ws --if-present run typecheck"
+  }
+}
